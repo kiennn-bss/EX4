@@ -5,15 +5,11 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /
-    disk:
-      name: kien123-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        value: file:/var/data/dev.sqlite
+        value: file:dev.sqlite
       - key: SHOPIFY_API_KEY
         value: 2c44b647c8d0303f707789a13633accf
       - key: SHOPIFY_API_SECRET
