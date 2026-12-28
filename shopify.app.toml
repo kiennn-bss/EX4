@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "2c44b647c8d0303f707789a13633accf"
-application_url = "https://example.com"
+application_url = "https://kien123-742z.onrender.com"
 embedded = true
 name = "Kien123"
 
@@ -47,8 +47,7 @@ api_version = "2026-10"
   query_filter = "product.status:'ACTIVE'"
 
 [auth]
-redirect_urls = [ "https://example.com/api/auth" ]
+redirect_urls = [ "https://kien123-742z.onrender.com/auth/callback" ]
 
 [build]
-include_config_on_deploy = true
 automatically_update_urls_on_dev = true
