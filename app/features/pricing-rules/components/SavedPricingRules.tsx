@@ -11,34 +11,38 @@ export function SavedPricingRules({ rules, onSelect, onDelete }: Props) {
 
   return (
     <s-section heading="Saved pricing rules">
-      <div className="pricing-rule-saved-rules">
-        {rules.map((rule) => (
-          <div className="pricing-rule-saved-rule" key={rule.id}>
-            <button
-              className="pricing-rule-name"
-              type="button"
-              onClick={() => onSelect(rule)}
-            >
-              {rule.name}
-            </button>
-            <span>Priority {rule.priority}</span>
-            <span
-              className={
-                rule.enabled ? "pricing-rule-enabled" : "pricing-rule-disabled"
-              }
-            >
-              {rule.enabled ? "Enabled" : "Disabled"}
-            </span>
-            <s-button
-              variant="tertiary"
-              tone="critical"
-              onClick={() => onDelete(rule.id)}
-            >
-              Delete
-            </s-button>
-          </div>
-        ))}
-      </div>
+      <s-table variant="auto">
+        <s-table-header-row>
+          <s-table-header listSlot="primary">Name</s-table-header>
+          <s-table-header listSlot="secondary">Priority</s-table-header>
+          <s-table-header listSlot="inline">Status</s-table-header>
+          <s-table-header listSlot="inline">Actions</s-table-header>
+        </s-table-header-row>
+        <s-table-body>
+          {rules.map((rule) => (
+            <s-table-row key={rule.id}>
+              <s-table-cell>
+                <s-button variant="tertiary" onClick={() => onSelect(rule)}>
+                  {rule.name}
+                </s-button>
+              </s-table-cell>
+              <s-table-cell>{rule.priority}</s-table-cell>
+              <s-table-cell>
+                {rule.enabled ? "Enabled" : "Disabled"}
+              </s-table-cell>
+              <s-table-cell>
+                <s-button
+                  variant="tertiary"
+                  tone="critical"
+                  onClick={() => onDelete(rule.id)}
+                >
+                  Delete
+                </s-button>
+              </s-table-cell>
+            </s-table-row>
+          ))}
+        </s-table-body>
+      </s-table>
     </s-section>
   );
 }

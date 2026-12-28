@@ -13,23 +13,28 @@ const priceOptions: Array<[PriceMode, string]> = [
   ["percentage", "Decrease original prices by a percentage"],
 ];
 
+function isPriceMode(value: string | undefined): value is PriceMode {
+  return priceOptions.some(([option]) => option === value);
+}
+
 export function CustomPrices({ draft, currencyCode, onChange }: Props) {
   return (
     <s-section heading="Custom prices">
-      <div className="pricing-rule-radio-group">
+      <s-choice-list
+        label="Pricing method"
+        name="priceMode"
+        values={[draft.priceMode]}
+        onChange={(event) => {
+          const value = event.currentTarget.values[0];
+          if (isPriceMode(value)) onChange({ priceMode: value });
+        }}
+      >
         {priceOptions.map(([value, label]) => (
-          <label className="pricing-rule-radio-option" key={value}>
-            <input
-              type="radio"
-              name="priceMode"
-              value={value}
-              checked={draft.priceMode === value}
-              onChange={() => onChange({ priceMode: value })}
-            />
-            <span>{label}</span>
-          </label>
+          <s-choice key={value} value={value}>
+            {label}
+          </s-choice>
         ))}
-      </div>
+      </s-choice-list>
       <s-number-field
         label={
           draft.priceMode === "percentage"

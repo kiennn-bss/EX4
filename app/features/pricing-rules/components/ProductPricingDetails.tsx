@@ -17,52 +17,36 @@ export function ProductPricingDetails({
 }: Props) {
   return (
     <s-section heading="Product pricing details">
-      <p className="pricing-rule-preview-summary">{summary}</p>
-      {isLoadingCollections && (
-        <p className="pricing-rule-preview-summary">
-          Loading collection products…
-        </p>
-      )}
-      <div className="pricing-rule-table-wrap">
-        <table className="pricing-rule-product-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Final price</th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.length ? (
-              products.map((product) => (
-                <tr key={product.id}>
-                  <td>
-                    <div className="pricing-rule-product-cell">
-                      {product.imageUrl ? (
-                        <img src={product.imageUrl} alt="" />
-                      ) : (
-                        <span
-                          className="pricing-rule-image-placeholder"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span>{product.title}</span>
-                    </div>
-                  </td>
-                  <td className="pricing-rule-price">
-                    {formatMoney(finalPrice(product.price))}
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={2} className="pricing-rule-empty-state">
-                  No products match this rule.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="pricing-rule-preview-summary">
+        <s-text>{summary}</s-text>
       </div>
+      {isLoadingCollections && (
+        <div className="pricing-rule-preview-summary">
+          <s-text>Loading collection products…</s-text>
+        </div>
+      )}
+      {products.length ? (
+        <s-table variant="auto">
+          <s-table-header-row>
+            <s-table-header listSlot="primary">Product</s-table-header>
+            <s-table-header listSlot="secondary">Final price</s-table-header>
+          </s-table-header-row>
+          <s-table-body>
+            {products.map((product) => (
+              <s-table-row key={product.id}>
+                <s-table-cell>{product.title}</s-table-cell>
+                <s-table-cell>
+                  {formatMoney(finalPrice(product.price))}
+                </s-table-cell>
+              </s-table-row>
+            ))}
+          </s-table-body>
+        </s-table>
+      ) : (
+        <div className="pricing-rule-empty-state">
+          <s-text>No products match this rule.</s-text>
+        </div>
+      )}
     </s-section>
   );
 }

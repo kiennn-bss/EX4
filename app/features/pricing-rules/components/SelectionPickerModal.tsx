@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { getEventValue } from "../rule-utils";
 import type { PickerItem, PickerKind } from "../types";
 
@@ -22,6 +23,12 @@ export function SelectionPickerModal({
   onCancel,
   onConfirm,
 }: Props) {
+  const modalRef = useRef<HTMLElementTagNameMap["s-modal"]>(null);
+
+  useEffect(() => {
+    modalRef.current?.showOverlay();
+  }, [kind]);
+
   if (!kind) return null;
 
   const visibleItems = items.filter((item) =>
@@ -29,69 +36,52 @@ export function SelectionPickerModal({
   );
 
   return (
-    <div className="pricing-rule-modal-backdrop" role="presentation">
-      <section
-        className="pricing-rule-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="picker-heading"
-      >
-        <header className="pricing-rule-modal-header">
-          <h2 id="picker-heading">
-            Select {kind === "products" ? "products" : kind}
-          </h2>
-          <button
-            type="button"
-            aria-label="Close"
-            className="pricing-rule-close-button"
-            onClick={onCancel}
-          >
-            ×
-          </button>
-        </header>
-        <div className="pricing-rule-modal-search">
-          <s-text-field
-            label={`Search ${kind}`}
-            labelAccessibilityVisibility="exclusive"
-            value={search}
-            onInput={(event) => onSearch(getEventValue(event))}
-          />
-          <p>{selectedIds.length} selected</p>
-        </div>
+    <s-modal
+      ref={modalRef}
+      id="pricing-rule-picker"
+      heading={`Select ${kind}`}
+      size="large"
+      onHide={onCancel}
+    >
+      <s-stack direction="block" gap="base">
+        <s-search-field
+          label={`Search ${kind}`}
+          value={search}
+          onInput={(event) => onSearch(getEventValue(event))}
+        />
+        <s-text>{selectedIds.length} selected</s-text>
         <div className="pricing-rule-picker-list">
           {visibleItems.map((item) => (
-            <label className="pricing-rule-picker-item" key={item.id}>
-              <input
-                type="checkbox"
+            <div className="pricing-rule-picker-item" key={item.id}>
+              <s-checkbox
+                label={item.title}
                 checked={selectedIds.includes(item.id)}
                 onChange={(event) =>
                   onToggle(item.id, event.currentTarget.checked)
                 }
               />
               {item.imageUrl ? (
-                <img src={item.imageUrl} alt="" />
-              ) : (
-                <span
-                  className="pricing-rule-image-placeholder"
-                  aria-hidden="true"
-                />
-              )}
-              <span>{item.title}</span>
-            </label>
+                <s-thumbnail src={item.imageUrl} alt="" size="small" />
+              ) : null}
+            </div>
           ))}
           {visibleItems.length === 0 && (
-            <p className="pricing-rule-empty-state">No matches found.</p>
+            <s-text>
+              {items.length ? "No matches found." : `No ${kind} available.`}
+            </s-text>
           )}
         </div>
-        <footer className="pricing-rule-modal-footer">
-          <s-button variant="tertiary" onClick={onCancel}>
-            Cancel
-          </s-button>
-          <s-button variant="primary" onClick={onConfirm}>
-            Select
-          </s-button>
-        </footer>
-      </section>
-    </div>
+      </s-stack>
+      <s-button
+        slot="secondary-actions"
+        variant="secondary"
+        onClick={onCancel}
+      >
+        Cancel
+      </s-button>
+      <s-button slot="primary-action" variant="primary" onClick={onConfirm}>
+        Select
+      </s-button>
+    </s-modal>
   );
 }

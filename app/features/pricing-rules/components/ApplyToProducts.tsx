@@ -21,6 +21,10 @@ const applyOptions: Array<[ApplyTo, string]> = [
   ["tags", "Product tags"],
 ];
 
+function isApplyTo(value: string | undefined): value is ApplyTo {
+  return applyOptions.some(([option]) => option === value);
+}
+
 export function ApplyToProducts({
   draft,
   products,
@@ -45,35 +49,34 @@ export function ApplyToProducts({
 
   return (
     <s-section heading="Apply to products">
-      <div className="pricing-rule-radio-group">
+      <s-choice-list
+        label="Apply discount to"
+        name="applyTo"
+        values={[draft.applyTo]}
+        onChange={(event) => {
+          const value = event.currentTarget.values[0];
+          if (isApplyTo(value)) onApplyToChange(value);
+        }}
+      >
         {applyOptions.map(([value, label]) => (
-          <label className="pricing-rule-radio-option" key={value}>
-            <input
-              type="radio"
-              name="applyTo"
-              value={value}
-              checked={draft.applyTo === value}
-              onChange={() => onApplyToChange(value)}
-            />
-            <span>{label}</span>
-          </label>
+          <s-choice key={value} value={value}>
+            {label}
+          </s-choice>
         ))}
-      </div>
+      </s-choice-list>
       {pickerKind && (
         <div className="pricing-rule-selection-field">
           <s-button
             variant="secondary"
             onClick={() => onOpenPicker(pickerKind)}
           >
-            Search and select {pickerKind}
+            Choose {pickerKind}
           </s-button>
-          <div className="pricing-rule-chips">
-            {selectedTitles.map((title) => (
-              <span className="pricing-rule-chip" key={title}>
-                {title}
-              </span>
-            ))}
-          </div>
+          <s-text>
+            {selectedTitles.length
+              ? `${selectedTitles.length} selected: ${selectedTitles.slice(0, 3).join(", ")}${selectedTitles.length > 3 ? `, and ${selectedTitles.length - 3} more` : ""}`
+              : `No ${pickerKind} selected`}
+          </s-text>
         </div>
       )}
     </s-section>

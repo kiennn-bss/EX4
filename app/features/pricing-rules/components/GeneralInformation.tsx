@@ -22,7 +22,7 @@ export function GeneralInformation({ draft, onChange }: Props) {
           max={99}
           step={1}
           value={String(draft.priority)}
-          details="Enter a whole number from 0 to 99. 0 is the highest priority."
+          details="Enter a whole number from 0 to 99."
           onInput={(event) => {
             const value = getEventValue(event);
             onChange({ priority: value === "" ? -1 : Number(value) });
