@@ -125,7 +125,6 @@ export default function PricingRulesPage() {
     } else if (picker === "tags") {
       setDraft((current) => ({ ...current, tags: pickerSelection }));
     }
-    setPicker(null);
   }
 
   // Rule validation and persistence

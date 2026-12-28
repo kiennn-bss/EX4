@@ -35,13 +35,22 @@ export function SelectionPickerModal({
     item.title.toLowerCase().includes(search.toLowerCase()),
   );
 
+  function closePicker() {
+    modalRef.current?.hideOverlay();
+  }
+
+  function confirmPicker() {
+    onConfirm();
+    closePicker();
+  }
+
   return (
     <s-modal
       ref={modalRef}
       id="pricing-rule-picker"
       heading={`Select ${kind}`}
       size="large"
-      onHide={onCancel}
+      onAfterHide={onCancel}
     >
       <s-stack direction="block" gap="base">
         <s-search-field
@@ -75,11 +84,11 @@ export function SelectionPickerModal({
       <s-button
         slot="secondary-actions"
         variant="secondary"
-        onClick={onCancel}
+        onClick={closePicker}
       >
         Cancel
       </s-button>
-      <s-button slot="primary-action" variant="primary" onClick={onConfirm}>
+      <s-button slot="primary-action" variant="primary" onClick={confirmPicker}>
         Select
       </s-button>
     </s-modal>
