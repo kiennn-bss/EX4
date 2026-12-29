@@ -5,6 +5,7 @@ import type {
   Product,
   PricingRule,
 } from "../types";
+import { calculateFinalPrice, formatMoney } from "../rule-utils";
 
 type Props = {
   draft: PricingRule;
@@ -12,6 +13,7 @@ type Props = {
   collections: Collection[];
   onApplyToChange: (applyTo: ApplyTo) => void;
   onOpenPicker: (kind: PickerKind) => void;
+  currencyCode: string;
 };
 
 const applyOptions: Array<[ApplyTo, string]> = [
@@ -31,14 +33,20 @@ export function ApplyToProducts({
   collections,
   onApplyToChange,
   onOpenPicker,
+  currencyCode,
 }: Props) {
   const pickerKind: PickerKind | null =
     draft.applyTo === "all" ? null : draft.applyTo;
   const selectedTitles =
     draft.applyTo === "products"
-      ? draft.productIds.map(
-          (id) => products.find((product) => product.id === id)?.title ?? id,
-        )
+      ? draft.productIds.map((id) => {
+          const product = products.find((item) => item.id === id);
+          if (!product) return id;
+          return `${product.title} — ${formatMoney(
+            calculateFinalPrice(product.price, draft),
+            currencyCode,
+          )}`;
+        })
       : draft.applyTo === "collections"
         ? draft.collectionIds.map(
             (id) =>
