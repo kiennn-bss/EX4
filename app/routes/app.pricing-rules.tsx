@@ -14,10 +14,7 @@ import {
 } from "../features/pricing-rules/shopify-data.server";
 import { usePricingRuleSelection } from "../features/pricing-rules/hooks/usePricingRuleSelection";
 import { usePricingRuleStorage } from "../features/pricing-rules/hooks/usePricingRuleStorage";
-import {
-  calculateFinalPrice,
-  formatMoney,
-} from "../features/pricing-rules/rule-utils";
+import { formatMoney } from "../features/pricing-rules/rule-utils";
 import styles from "../styles/pricing-rules.module.css";
 
 // Gắn các hàm phía server vào route:
@@ -57,7 +54,11 @@ export default function PricingRulesPage() {
     editor.draft.productIds.length > 0 ||
     editor.draft.collectionIds.length > 0 ||
     editor.draft.tags.length > 0 ||
-    editor.draft.amount !== 0;
+    editor.draft.amount !== null;
+  const fixedPrice =
+    editor.draft.amount !== null && Number.isFinite(editor.draft.amount)
+      ? editor.draft.amount
+      : null;
 
   return (
     <s-page heading="Pricing rules">
@@ -69,6 +70,16 @@ export default function PricingRulesPage() {
       >
         Save rule
       </s-button>
+      {editor.formError && (
+        <p className={styles.error} role="alert">
+          {editor.formError}
+        </p>
+      )}
+      {editor.formSuccess && (
+        <p className={styles.success} role="status">
+          {editor.formSuccess}
+        </p>
+      )}
       <div className={styles.layout}>
         <main className={styles.editor}>
           {/* Các form con chỉ phát thay đổi lên route; route là nơi giữ draft chung. */}
@@ -89,31 +100,24 @@ export default function PricingRulesPage() {
             currencyCode={currencyCode}
             onChange={editor.updateDraft}
           />
-          {editor.formError && (
-            <p className={styles.error} role="alert">
-              {editor.formError}
-            </p>
-          )}
-          {editor.formSuccess && (
-            <p className={styles.success} role="status">
-              {editor.formSuccess}
-            </p>
-          )}
         </main>
         <aside className={styles.preview}>
-          {/* Hiển thị các sản phẩm khớp cùng giá tính thử; không cập nhật giá thật trên Shopify. */}
+          {/* Hiển thị giá cố định hoặc giá gốc khi chưa nhập giá; không cập nhật Shopify. */}
           <ProductPricingDetails
+            rule={editor.draft}
             products={
               hasPreviewRule ? selection.matchingProducts : []
             }
             summary={
               hasPreviewRule
                 ? `${selection.matchingProducts.length} product${selection.matchingProducts.length === 1 ? "" : "s"} matched · ${
-                    editor.draft.priceMode === "fixed"
-                      ? `fixed price ${formatMoney(editor.draft.amount || 0, currencyCode)}`
-                      : editor.draft.priceMode === "amount"
-                        ? `${formatMoney(editor.draft.amount || 0, currencyCode)} off`
-                        : `${editor.draft.amount || 0}% off`
+                    fixedPrice === null
+                      ? "showing current product prices until a price is entered"
+                      : editor.draft.priceMode === "fixed"
+                        ? `fixed product price ${formatMoney(fixedPrice, currencyCode)}`
+                        : editor.draft.priceMode === "amount"
+                          ? `${formatMoney(fixedPrice, currencyCode)} off each product`
+                          : `${fixedPrice}% off each product`
                   }`
                 : "Enter rule details to preview."
             }
@@ -123,7 +127,6 @@ export default function PricingRulesPage() {
               collectionFetcher.state !== "idle"
             }
             formatMoney={(amount) => formatMoney(amount, currencyCode)}
-            finalPrice={(price) => calculateFinalPrice(price, editor.draft)}
           />
         </aside>
       </div>

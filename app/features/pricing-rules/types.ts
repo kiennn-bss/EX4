@@ -32,5 +32,5 @@ export type PricingRule = {
   collectionIds: string[];
   tags: string[];
   priceMode: PriceMode;
-  amount: number;
+  amount: number | null;
 };

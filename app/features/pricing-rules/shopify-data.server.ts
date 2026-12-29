@@ -1,13 +1,21 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { apiVersion, authenticate } from "../../shopify.server";
+import { authenticate } from "../../shopify.server";
 import type { Product } from "./types";
 
-type RestProduct = {
-  id: number | string;
-  title: string;
-  tags: string;
-  image?: { src?: string | null } | null;
-  variants: Array<{ price: string }>;
+type ProductQueryResult = {
+  data?: {
+    products?: {
+      nodes: Array<{
+        id: string;
+        title: string;
+        tags: string[];
+        featuredImage: { url: string } | null;
+        priceRangeV2: { minVariantPrice: { amount: string } };
+      }>;
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    };
+  };
+  errors?: Array<{ message: string }>;
 };
 
 type ProductCollectionResult = {
@@ -22,73 +30,70 @@ type ProductCollectionResult = {
   errors?: Array<{ message: string }>;
 };
 
-// Load product details through REST and collection metadata through GraphQL.
+// Load product details, collections, and currency through GraphQL.
 export async function loadPricingRuleData({ request }: LoaderFunctionArgs) {
   const { admin, session } = await authenticate.admin(request);
-  if (!session.accessToken) {
-    throw new Response("Shop access token is unavailable.", { status: 401 });
-  }
-
-  const headers = {
-    "X-Shopify-Access-Token": session.accessToken,
-    Accept: "application/json",
-  };
   const products: Product[] = [];
-  let nextUrl: URL | null = new URL(
-    `https://${session.shop}/admin/api/${apiVersion}/products.json`,
-  );
-  nextUrl.searchParams.set("limit", "250");
-  nextUrl.searchParams.set("fields", "id,title,tags,image,variants");
-
-  while (nextUrl) {
-    const response: Response = await fetch(nextUrl, { headers });
-    if (!response.ok) {
-      throw new Response(
-        `Shopify REST product request failed (${response.status}).`,
-        { status: response.status },
+  let productCursor: string | null = null;
+  let hasMoreProducts = true;
+  while (hasMoreProducts) {
+    const response = await admin.graphql(
+      `#graphql
+        query PricingRuleProducts($cursor: String) {
+          products(first: 250, after: $cursor) {
+            nodes {
+              id
+              title
+              tags
+              featuredImage {
+                url
+              }
+              priceRangeV2 {
+                minVariantPrice {
+                  amount
+                }
+              }
+            }
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
+          }
+        }`,
+      { variables: { cursor: productCursor } },
+    );
+    const result = (await response.json()) as ProductQueryResult;
+    if (result.errors?.length || !result.data) {
+      throw new Error(
+        result.errors?.map(({ message }) => message).join("; ") ??
+          "Shopify GraphQL did not return product data.",
       );
     }
+    const page = result.data.products;
+    if (!page) {
+      throw new Error("Shopify GraphQL did not return products.");
+    }
 
-    const result = (await response.json()) as { products: RestProduct[] };
     products.push(
-      ...result.products.map((product) => {
-        const prices = product.variants
-          .map((variant) => Number(variant.price))
-          .filter(Number.isFinite);
-        const id = String(product.id);
-
+      ...page.nodes.map((product) => {
+        const price = Number(product.priceRangeV2.minVariantPrice.amount);
+        if (!Number.isFinite(price)) {
+          throw new Error(`Shopify returned an invalid price for ${product.id}.`);
+        }
         return {
-          id: `gid://shopify/Product/${id}`,
+          id: product.id,
           title: product.title,
-          imageUrl: product.image?.src ?? null,
-          tags: product.tags
-            .split(",")
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-          price: prices.length ? Math.min(...prices) : 0,
+          imageUrl: product.featuredImage?.url ?? null,
+          tags: product.tags,
+          price,
         };
       }),
     );
-
-    const linkHeader: string | null = response.headers.get("Link");
-    const nextLink: string | undefined = linkHeader?.match(
-      /<([^>]+)>;\s*rel="next"/,
-    )?.[1];
-    if (!nextLink) {
-      nextUrl = null;
-      continue;
+    hasMoreProducts = page.pageInfo.hasNextPage;
+    productCursor = page.pageInfo.endCursor;
+    if (hasMoreProducts && !productCursor) {
+      throw new Error("Shopify GraphQL returned an invalid product cursor.");
     }
-
-    const parsedNextUrl: URL = new URL(nextLink);
-    if (
-      parsedNextUrl.hostname !== session.shop ||
-      parsedNextUrl.pathname !== `/admin/api/${apiVersion}/products.json`
-    ) {
-      throw new Error(
-        "Shopify REST returned an invalid product pagination link.",
-      );
-    }
-    nextUrl = parsedNextUrl;
   }
 
   const collections: Array<{

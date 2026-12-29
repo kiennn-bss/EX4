@@ -5,7 +5,7 @@ import type {
   Product,
   PricingRule,
 } from "../types";
-import { calculateFinalPrice, formatMoney } from "../rule-utils";
+import { formatMoney, getPreviewPrice } from "../rule-utils";
 
 type Props = {
   draft: PricingRule;
@@ -43,7 +43,7 @@ export function ApplyToProducts({
           const product = products.find((item) => item.id === id);
           if (!product) return id;
           return `${product.title} — ${formatMoney(
-            calculateFinalPrice(product.price, draft),
+            getPreviewPrice(product.price, draft),
             currencyCode,
           )}`;
         })
@@ -58,7 +58,7 @@ export function ApplyToProducts({
   return (
     <s-section heading="Apply to products">
       <s-choice-list
-        label="Apply discount to"
+        label="Apply pricing rule to"
         name="applyTo"
         values={[draft.applyTo]}
         onChange={(event) => {

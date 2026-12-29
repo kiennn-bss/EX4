@@ -1,6 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import { getEventValue } from "../rule-utils";
 import type { PricingRule } from "../types";
-import { useState } from "react";
 
 type Props = {
   draft: PricingRule;
@@ -10,6 +10,59 @@ type Props = {
 export function GeneralInformation({ draft, onChange }: Props) {
   const [priorityError, setPriorityError] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
+  const priorityFieldRef =
+    useRef<HTMLElementTagNameMap["s-number-field"]>(null);
+  const priorityValueRef = useRef(String(draft.priority));
+
+  useEffect(() => {
+    priorityValueRef.current = String(draft.priority);
+  }, [draft.priority]);
+
+  useEffect(() => {
+    const field = priorityFieldRef.current;
+    if (!field) return;
+
+    const allowedKeys = new Set([
+      "Backspace",
+      "Delete",
+      "Tab",
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "Home",
+      "End",
+      "Enter",
+      "Escape",
+    ]);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        allowedKeys.has(event.key) ||
+        /^\d$/.test(event.key)
+      ) {
+        return;
+      }
+      event.preventDefault();
+    };
+    const handlePaste = (event: ClipboardEvent) => {
+      const pastedValue = event.clipboardData?.getData("text") ?? "";
+      if (!/^\d+$/.test(pastedValue) || Number(pastedValue) > 99) {
+        event.preventDefault();
+        setPriorityError(
+          "Priority must be a whole number between 0 and 99.",
+        );
+      }
+    };
+
+    field.addEventListener("keydown", handleKeyDown);
+    field.addEventListener("paste", handlePaste);
+    return () => {
+      field.removeEventListener("keydown", handleKeyDown);
+      field.removeEventListener("paste", handlePaste);
+    };
+  }, []);
 
   return (
     <s-section heading="General information">
@@ -30,6 +83,7 @@ export function GeneralInformation({ draft, onChange }: Props) {
           </p>
         )}
         <s-number-field
+          ref={priorityFieldRef}
           label="Priority"
           min={0}
           max={99}
@@ -37,24 +91,32 @@ export function GeneralInformation({ draft, onChange }: Props) {
           value={String(draft.priority)}
           details="Optional. Enter a whole number from 0 to 99."
           onInput={(event) => {
-            const value = getEventValue(event);
+            const value = getEventValue(event).trim();
+            const field =
+              event.currentTarget as HTMLElementTagNameMap["s-number-field"];
             if (value === "") {
               setPriorityError("");
-              onChange({ priority: 0 });
+              priorityValueRef.current = "";
               return;
             }
 
-            const priority = Number(value);
-            if (!Number.isInteger(priority) || priority < 0 || priority > 99) {
+            if (!/^\d+$/.test(value) || Number(value) > 99) {
               setPriorityError(
                 "Priority must be a whole number between 0 and 99.",
               );
-              onChange({ priority: Number.NaN });
+              field.value = priorityValueRef.current;
               return;
             }
 
             setPriorityError("");
-            onChange({ priority });
+            priorityValueRef.current = value;
+          }}
+          onBlur={(event) => {
+            const value = priorityValueRef.current || "0";
+            priorityValueRef.current = value;
+            event.currentTarget.value = value;
+            setPriorityError("");
+            onChange({ priority: Number(value) });
           }}
         />
         {priorityError && (

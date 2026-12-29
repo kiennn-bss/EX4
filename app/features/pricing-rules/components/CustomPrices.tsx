@@ -8,7 +8,7 @@ type Props = {
 };
 
 const priceOptions: Array<[PriceMode, string]> = [
-  ["fixed", "Apply a price to selected products"],
+  ["fixed", "Apply a fixed price to selected products"],
   ["amount", "Decrease a fixed amount from original prices"],
   ["percentage", "Decrease original prices by a percentage"],
 ];
@@ -19,7 +19,7 @@ function isPriceMode(value: string | undefined): value is PriceMode {
 
 export function CustomPrices({ draft, currencyCode, onChange }: Props) {
   return (
-    <s-section heading="Custom prices">
+    <s-section heading="Product price">
       <s-choice-list
         label="Pricing method"
         name="priceMode"
@@ -38,10 +38,10 @@ export function CustomPrices({ draft, currencyCode, onChange }: Props) {
       <s-number-field
         label={
           draft.priceMode === "percentage"
-            ? "Percentage"
+            ? "Discount percentage"
             : draft.priceMode === "amount"
               ? "Discount amount"
-              : "Price"
+              : "Fixed product price"
         }
         min={0}
         max={draft.priceMode === "percentage" ? 100 : undefined}
@@ -52,10 +52,14 @@ export function CustomPrices({ draft, currencyCode, onChange }: Props) {
             : getCurrencySymbol(currencyCode)
         }
         suffix={draft.priceMode === "percentage" ? "%" : undefined}
-        value={String(draft.amount)}
+        value={draft.amount === null ? "" : String(draft.amount)}
         onInput={(event) => {
           const value = getEventValue(event);
-          onChange({ amount: value === "" ? Number.NaN : Number(value) });
+          const amount = value.trim() === "" ? null : Number(value);
+          onChange({
+            amount:
+              amount !== null && Number.isFinite(amount) ? amount : null,
+          });
         }}
       />
     </s-section>
