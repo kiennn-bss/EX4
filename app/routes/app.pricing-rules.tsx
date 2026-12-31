@@ -6,54 +6,91 @@ import {
   CustomPrices,
   GeneralInformation,
   ProductPricingDetails,
+  SavedPricingRules,
   SelectionPickerModal,
 } from "../features/pricing-rules/components";
 import {
   loadCollectionProductsAction,
   loadPricingRuleData,
 } from "../features/pricing-rules/shopify-data.server";
+import type {
+  ApplyTo,
+  Collection,
+  Product,
+} from "../features/pricing-rules/types";
 import { usePricingRuleSelection } from "../features/pricing-rules/hooks/usePricingRuleSelection";
 import { usePricingRuleStorage } from "../features/pricing-rules/hooks/usePricingRuleStorage";
 import { formatMoney } from "../features/pricing-rules/rule-utils";
 import styles from "../styles/pricing-rules.module.css";
 
-// Gắn các hàm phía server vào route:
-// loader tải dữ liệu shop khi mở trang; action tải sản phẩm thuộc collection được chọn.
+// Loader tải thông tin shop; action lấy mới dữ liệu theo phạm vi đang chọn.
 export const loader = loadPricingRuleData;
 export const action = loadCollectionProductsAction;
 
 // Route chính của trang Pricing rules: điều phối dữ liệu, trạng thái form,
 // các component con, tính preview và lưu rule trong trình duyệt.
 export default function PricingRulesPage() {
-  const { shop, currencyCode, products, collections } =
-    useLoaderData<typeof loader>();
-  const collectionFetcher = useFetcher<typeof action>();
+  const { shop, currencyCode } = useLoaderData<typeof loader>();
+  const scopeFetcher = useFetcher<typeof action>();
   const editor = usePricingRuleStorage(shop);
 
-  // Gửi collection IDs lên action server; server dùng GraphQL lấy product IDs trong collection.
+  function loadScopeData(applyTo: ApplyTo) {
+    const formData = new FormData();
+    formData.set("intent", "apply-to-scope");
+    formData.set("applyTo", applyTo);
+    scopeFetcher.submit(formData, { method: "post" });
+  }
+
   function loadCollectionProducts(collectionIds: string[]) {
     if (!collectionIds.length) return;
     const formData = new FormData();
     formData.set("intent", "collection-products");
     formData.set("collectionIds", JSON.stringify(collectionIds));
-    collectionFetcher.submit(formData, { method: "post" });
+    scopeFetcher.submit(formData, { method: "post" });
+  }
+
+  const response = scopeFetcher.data;
+  const responseMatchesScope = response?.applyTo === editor.draft.applyTo;
+  const collectionResponseMatchesSelection =
+    response?.intent === "collection-products" &&
+    Array.isArray(response.collectionIds) &&
+    editor.draft.applyTo === "collections" &&
+    response.collectionIds.length === editor.draft.collectionIds.length &&
+    response.collectionIds.every((id) => editor.draft.collectionIds.includes(id));
+
+  let products: Product[] = [];
+  let collections: Collection[] = [];
+  let productsByCollection: Record<string, string[]> | undefined;
+
+  if (responseMatchesScope && response?.intent === "apply-to-scope") {
+    if (Array.isArray(response.products)) products = response.products;
+    if (Array.isArray(response.collections)) collections = response.collections;
+  } else if (
+    collectionResponseMatchesSelection &&
+    response?.intent === "collection-products"
+  ) {
+    if (Array.isArray(response.products)) products = response.products;
+    if (response.productsByCollection) {
+      productsByCollection = response.productsByCollection;
+    }
   }
 
   const selection = usePricingRuleSelection({
     products,
     collections,
     draft: editor.draft,
-    productsByCollection: collectionFetcher.data?.productsByCollection,
+    productsByCollection,
     updateDraft: editor.updateDraft,
     loadCollectionProducts,
   });
   const hasPreviewRule =
     Boolean(editor.draft.name.trim()) ||
     editor.draft.priority !== 0 ||
-    editor.draft.applyTo !== "all" ||
+    editor.draft.applyTo !== null ||
     editor.draft.productIds.length > 0 ||
     editor.draft.collectionIds.length > 0 ||
     editor.draft.tags.length > 0 ||
+    editor.draft.priceMode !== null ||
     editor.draft.amount !== null;
   const fixedPrice =
     editor.draft.amount !== null && Number.isFinite(editor.draft.amount)
@@ -92,7 +129,11 @@ export default function PricingRulesPage() {
             products={products}
             collections={collections}
             currencyCode={currencyCode}
-            onApplyToChange={(applyTo) => editor.updateDraft({ applyTo })}
+            isLoading={scopeFetcher.state !== "idle"}
+            onApplyToChange={(applyTo) => {
+              editor.updateDraft({ applyTo });
+              loadScopeData(applyTo);
+            }}
             onOpenPicker={selection.beginPicking}
           />
           <CustomPrices
@@ -121,15 +162,12 @@ export default function PricingRulesPage() {
                   }`
                 : "Enter rule details to preview."
             }
-            isLoadingCollections={
-              editor.draft.applyTo === "collections" &&
-              editor.draft.collectionIds.length > 0 &&
-              collectionFetcher.state !== "idle"
-            }
+            isLoading={scopeFetcher.state !== "idle"}
             formatMoney={(amount) => formatMoney(amount, currencyCode)}
           />
         </aside>
       </div>
+      <SavedPricingRules rules={editor.rules} currencyCode={currencyCode} />
       {/* Picker dùng chung cho products, collections và tags; không dùng Shopify Resource Picker. */}
       <SelectionPickerModal
         kind={selection.picker}

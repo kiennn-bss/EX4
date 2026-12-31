@@ -14,6 +14,7 @@ type Props = {
   onApplyToChange: (applyTo: ApplyTo) => void;
   onOpenPicker: (kind: PickerKind) => void;
   currencyCode: string;
+  isLoading: boolean;
 };
 
 const applyOptions: Array<[ApplyTo, string]> = [
@@ -34,9 +35,10 @@ export function ApplyToProducts({
   onApplyToChange,
   onOpenPicker,
   currencyCode,
+  isLoading,
 }: Props) {
   const pickerKind: PickerKind | null =
-    draft.applyTo === "all" ? null : draft.applyTo;
+    draft.applyTo && draft.applyTo !== "all" ? draft.applyTo : null;
   const selectedTitles =
     draft.applyTo === "products"
       ? draft.productIds.map((id) => {
@@ -53,14 +55,16 @@ export function ApplyToProducts({
               collections.find((collection) => collection.id === id)?.title ??
               id,
           )
-        : draft.tags;
+      : draft.applyTo === "tags"
+        ? draft.tags
+        : [];
 
   return (
     <s-section heading="Apply to products">
       <s-choice-list
         label="Apply pricing rule to"
         name="applyTo"
-        values={[draft.applyTo]}
+        values={draft.applyTo ? [draft.applyTo] : []}
         onChange={(event) => {
           const value = event.currentTarget.values[0];
           if (isApplyTo(value)) onApplyToChange(value);
@@ -76,9 +80,10 @@ export function ApplyToProducts({
         <div className="pricing-rule-selection-field">
           <s-button
             variant="secondary"
+            disabled={isLoading}
             onClick={() => onOpenPicker(pickerKind)}
           >
-            Choose {pickerKind}
+            {isLoading ? "Loading…" : `Choose ${pickerKind}`}
           </s-button>
           <s-text>
             {selectedTitles.length

@@ -48,6 +48,22 @@ export function usePricingRuleStorage(shop: string) {
       setFormError("Priority must be a whole number between 0 and 99.");
       return;
     }
+    if (draft.applyTo === null) {
+      setFormError("Select where this pricing rule applies.");
+      return;
+    }
+    if (
+      (draft.applyTo === "products" && !draft.productIds.length) ||
+      (draft.applyTo === "collections" && !draft.collectionIds.length) ||
+      (draft.applyTo === "tags" && !draft.tags.length)
+    ) {
+      setFormError("Select at least one product, collection, or tag.");
+      return;
+    }
+    if (draft.priceMode === null) {
+      setFormError("Select a pricing method.");
+      return;
+    }
     if (
       draft.amount === null ||
       !Number.isFinite(draft.amount) ||
@@ -66,15 +82,6 @@ export function usePricingRuleStorage(shop: string) {
       setFormError("Discount percentage must be between 0 and 100.");
       return;
     }
-    if (
-      (draft.applyTo === "products" && !draft.productIds.length) ||
-      (draft.applyTo === "collections" && !draft.collectionIds.length) ||
-      (draft.applyTo === "tags" && !draft.tags.length)
-    ) {
-      setFormError("Select at least one product, collection, or tag.");
-      return;
-    }
-
     const updatedRule = {
       ...draft,
       amount: draft.amount,

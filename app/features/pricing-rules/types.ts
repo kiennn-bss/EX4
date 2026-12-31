@@ -27,10 +27,10 @@ export type PricingRule = {
   name: string;
   priority: number;
   enabled: boolean;
-  applyTo: ApplyTo;
+  applyTo: ApplyTo | null;
   productIds: string[];
   collectionIds: string[];
   tags: string[];
-  priceMode: PriceMode;
+  priceMode: PriceMode | null;
   amount: number | null;
 };

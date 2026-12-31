@@ -4,7 +4,7 @@ import { getPreviewPrice } from "../rule-utils";
 type Props = {
   products: Product[];
   summary: string;
-  isLoadingCollections: boolean;
+  isLoading: boolean;
   formatMoney: (amount: number) => string;
   rule: PricingRule;
 };
@@ -12,12 +12,12 @@ type Props = {
 export function ProductPricingDetails({
   products,
   summary,
-  isLoadingCollections,
+  isLoading,
   formatMoney,
   rule,
 }: Props) {
   const priceHeading =
-    rule.amount === null
+    rule.amount === null || rule.priceMode === null
       ? "Current product price"
       : rule.priceMode === "fixed"
         ? "Fixed product price"
@@ -30,12 +30,12 @@ export function ProductPricingDetails({
       <div className="pricing-rule-preview-summary">
         <s-text>{summary}</s-text>
       </div>
-      {isLoadingCollections && (
+      {isLoading && (
         <div className="pricing-rule-preview-summary">
-          <s-text>Loading collection products…</s-text>
+          <s-text>Loading products from Shopify…</s-text>
         </div>
       )}
-      {products.length ? (
+      {isLoading ? null : products.length ? (
         <s-table variant="auto">
           <s-table-header-row>
             <s-table-header listSlot="primary">Product</s-table-header>

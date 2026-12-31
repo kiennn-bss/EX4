@@ -7,11 +7,11 @@ export const emptyDraft = (): PricingRule => ({
   name: "",
   priority: 0,
   enabled: true,
-  applyTo: "all",
+  applyTo: null,
   productIds: [],
   collectionIds: [],
   tags: [],
-  priceMode: "fixed",
+  priceMode: null,
   amount: null,
 });
 
@@ -29,6 +29,10 @@ export function getMatchingProducts(
   productsByCollection: Record<string, string[]> | undefined,
 ) {
   switch (rule.applyTo) {
+    case null:
+      return [];
+    case "all":
+      return products;
     case "products":
       return products.filter((product) => rule.productIds.includes(product.id));
     case "collections": {
@@ -43,13 +47,15 @@ export function getMatchingProducts(
       return products.filter((product) =>
         product.tags.some((tag) => rule.tags.includes(tag)),
       );
-    default:
-      return products;
   }
 }
 
 export function getPreviewPrice(originalPrice: number, rule: PricingRule) {
-  if (rule.amount === null || !Number.isFinite(rule.amount)) {
+  if (
+    rule.amount === null ||
+    rule.priceMode === null ||
+    !Number.isFinite(rule.amount)
+  ) {
     return originalPrice;
   }
 

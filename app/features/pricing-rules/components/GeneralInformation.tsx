@@ -9,7 +9,6 @@ type Props = {
 
 export function GeneralInformation({ draft, onChange }: Props) {
   const [priorityError, setPriorityError] = useState("");
-  const [nameTouched, setNameTouched] = useState(false);
   const priorityFieldRef =
     useRef<HTMLElementTagNameMap["s-number-field"]>(null);
   const priorityValueRef = useRef(String(draft.priority));
@@ -48,7 +47,7 @@ export function GeneralInformation({ draft, onChange }: Props) {
     };
     const handlePaste = (event: ClipboardEvent) => {
       const pastedValue = event.clipboardData?.getData("text") ?? "";
-      if (!/^\d+$/.test(pastedValue) || Number(pastedValue) > 99) {
+      if (!/^\d+$/.test(pastedValue)) {
         event.preventDefault();
         setPriorityError(
           "Priority must be a whole number between 0 and 99.",
@@ -71,17 +70,10 @@ export function GeneralInformation({ draft, onChange }: Props) {
           label="Name"
           value={draft.name}
           onInput={(event) => {
-            setNameTouched(true);
             onChange({ name: getEventValue(event) });
           }}
-          onBlur={() => setNameTouched(true)}
           required
         />
-        {nameTouched && !draft.name.trim() && (
-          <p className="pricing-rule-field-error" role="alert">
-            Rule name is required.
-          </p>
-        )}
         <s-number-field
           ref={priorityFieldRef}
           label="Priority"
@@ -100,7 +92,7 @@ export function GeneralInformation({ draft, onChange }: Props) {
               return;
             }
 
-            if (!/^\d+$/.test(value) || Number(value) > 99) {
+            if (!/^\d+$/.test(value)) {
               setPriorityError(
                 "Priority must be a whole number between 0 and 99.",
               );
@@ -108,15 +100,24 @@ export function GeneralInformation({ draft, onChange }: Props) {
               return;
             }
 
-            setPriorityError("");
             priorityValueRef.current = value;
+            setPriorityError(
+              Number(value) > 99
+                ? "Priority must be a whole number between 0 and 99."
+                : "",
+            );
           }}
           onBlur={(event) => {
             const value = priorityValueRef.current || "0";
+            const priority = Number(value);
             priorityValueRef.current = value;
             event.currentTarget.value = value;
-            setPriorityError("");
-            onChange({ priority: Number(value) });
+            setPriorityError(
+              priority > 99
+                ? "Priority must be a whole number between 0 and 99."
+                : "",
+            );
+            onChange({ priority });
           }}
         />
         {priorityError && (
