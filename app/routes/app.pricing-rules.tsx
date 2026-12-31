@@ -6,58 +6,96 @@ import {
   CustomPrices,
   GeneralInformation,
   ProductPricingDetails,
+  SavedPricingRules,
   SelectionPickerModal,
 } from "../features/pricing-rules/components";
 import {
   loadCollectionProductsAction,
   loadPricingRuleData,
 } from "../features/pricing-rules/shopify-data.server";
+import type {
+  ApplyTo,
+  Collection,
+  Product,
+} from "../features/pricing-rules/types";
 import { usePricingRuleSelection } from "../features/pricing-rules/hooks/usePricingRuleSelection";
 import { usePricingRuleStorage } from "../features/pricing-rules/hooks/usePricingRuleStorage";
-import {
-  calculateFinalPrice,
-  formatMoney,
-} from "../features/pricing-rules/rule-utils";
+import { formatMoney } from "../features/pricing-rules/rule-utils";
 import styles from "../styles/pricing-rules.module.css";
 
-// Gắn các hàm phía server vào route:
-// loader tải dữ liệu shop khi mở trang; action tải sản phẩm thuộc collection được chọn.
+// Loader tải thông tin shop; action lấy mới dữ liệu theo phạm vi đang chọn.
 export const loader = loadPricingRuleData;
 export const action = loadCollectionProductsAction;
 
 // Route chính của trang Pricing rules: điều phối dữ liệu, trạng thái form,
 // các component con, tính preview và lưu rule trong trình duyệt.
 export default function PricingRulesPage() {
-  const { shop, currencyCode, products, collections } =
-    useLoaderData<typeof loader>();
-  const collectionFetcher = useFetcher<typeof action>();
+  const { shop, currencyCode } = useLoaderData<typeof loader>();
+  const scopeFetcher = useFetcher<typeof action>();
   const editor = usePricingRuleStorage(shop);
 
-  // Gửi collection IDs lên action server; server dùng GraphQL lấy product IDs trong collection.
+  function loadScopeData(applyTo: ApplyTo) {
+    const formData = new FormData();
+    formData.set("intent", "apply-to-scope");
+    formData.set("applyTo", applyTo);
+    scopeFetcher.submit(formData, { method: "post" });
+  }
+
   function loadCollectionProducts(collectionIds: string[]) {
     if (!collectionIds.length) return;
     const formData = new FormData();
     formData.set("intent", "collection-products");
     formData.set("collectionIds", JSON.stringify(collectionIds));
-    collectionFetcher.submit(formData, { method: "post" });
+    scopeFetcher.submit(formData, { method: "post" });
+  }
+
+  const response = scopeFetcher.data;
+  const responseMatchesScope = response?.applyTo === editor.draft.applyTo;
+  const collectionResponseMatchesSelection =
+    response?.intent === "collection-products" &&
+    Array.isArray(response.collectionIds) &&
+    editor.draft.applyTo === "collections" &&
+    response.collectionIds.length === editor.draft.collectionIds.length &&
+    response.collectionIds.every((id) => editor.draft.collectionIds.includes(id));
+
+  let products: Product[] = [];
+  let collections: Collection[] = [];
+  let productsByCollection: Record<string, string[]> | undefined;
+
+  if (responseMatchesScope && response?.intent === "apply-to-scope") {
+    if (Array.isArray(response.products)) products = response.products;
+    if (Array.isArray(response.collections)) collections = response.collections;
+  } else if (
+    collectionResponseMatchesSelection &&
+    response?.intent === "collection-products"
+  ) {
+    if (Array.isArray(response.products)) products = response.products;
+    if (response.productsByCollection) {
+      productsByCollection = response.productsByCollection;
+    }
   }
 
   const selection = usePricingRuleSelection({
     products,
     collections,
     draft: editor.draft,
-    productsByCollection: collectionFetcher.data?.productsByCollection,
+    productsByCollection,
     updateDraft: editor.updateDraft,
     loadCollectionProducts,
   });
   const hasPreviewRule =
     Boolean(editor.draft.name.trim()) ||
     editor.draft.priority !== 0 ||
-    editor.draft.applyTo !== "all" ||
+    editor.draft.applyTo !== null ||
     editor.draft.productIds.length > 0 ||
     editor.draft.collectionIds.length > 0 ||
     editor.draft.tags.length > 0 ||
-    editor.draft.amount !== 0;
+    editor.draft.priceMode !== null ||
+    editor.draft.amount !== null;
+  const fixedPrice =
+    editor.draft.amount !== null && Number.isFinite(editor.draft.amount)
+      ? editor.draft.amount
+      : null;
 
   return (
     <s-page heading="Pricing rules">
@@ -69,6 +107,16 @@ export default function PricingRulesPage() {
       >
         Save rule
       </s-button>
+      {editor.formError && (
+        <p className={styles.error} role="alert">
+          {editor.formError}
+        </p>
+      )}
+      {editor.formSuccess && (
+        <p className={styles.success} role="status">
+          {editor.formSuccess}
+        </p>
+      )}
       <div className={styles.layout}>
         <main className={styles.editor}>
           {/* Các form con chỉ phát thay đổi lên route; route là nơi giữ draft chung. */}
@@ -81,7 +129,11 @@ export default function PricingRulesPage() {
             products={products}
             collections={collections}
             currencyCode={currencyCode}
-            onApplyToChange={(applyTo) => editor.updateDraft({ applyTo })}
+            isLoading={scopeFetcher.state !== "idle"}
+            onApplyToChange={(applyTo) => {
+              editor.updateDraft({ applyTo });
+              loadScopeData(applyTo);
+            }}
             onOpenPicker={selection.beginPicking}
           />
           <CustomPrices
@@ -89,44 +141,33 @@ export default function PricingRulesPage() {
             currencyCode={currencyCode}
             onChange={editor.updateDraft}
           />
-          {editor.formError && (
-            <p className={styles.error} role="alert">
-              {editor.formError}
-            </p>
-          )}
-          {editor.formSuccess && (
-            <p className={styles.success} role="status">
-              {editor.formSuccess}
-            </p>
-          )}
         </main>
         <aside className={styles.preview}>
-          {/* Hiển thị các sản phẩm khớp cùng giá tính thử; không cập nhật giá thật trên Shopify. */}
+          {/* Hiển thị giá cố định hoặc giá gốc khi chưa nhập giá; không cập nhật Shopify. */}
           <ProductPricingDetails
+            rule={editor.draft}
             products={
               hasPreviewRule ? selection.matchingProducts : []
             }
             summary={
               hasPreviewRule
                 ? `${selection.matchingProducts.length} product${selection.matchingProducts.length === 1 ? "" : "s"} matched · ${
-                    editor.draft.priceMode === "fixed"
-                      ? `fixed price ${formatMoney(editor.draft.amount || 0, currencyCode)}`
-                      : editor.draft.priceMode === "amount"
-                        ? `${formatMoney(editor.draft.amount || 0, currencyCode)} off`
-                        : `${editor.draft.amount || 0}% off`
+                    fixedPrice === null
+                      ? "showing current product prices until a price is entered"
+                      : editor.draft.priceMode === "fixed"
+                        ? `fixed product price ${formatMoney(fixedPrice, currencyCode)}`
+                        : editor.draft.priceMode === "amount"
+                          ? `${formatMoney(fixedPrice, currencyCode)} off each product`
+                          : `${fixedPrice}% off each product`
                   }`
                 : "Enter rule details to preview."
             }
-            isLoadingCollections={
-              editor.draft.applyTo === "collections" &&
-              editor.draft.collectionIds.length > 0 &&
-              collectionFetcher.state !== "idle"
-            }
+            isLoading={scopeFetcher.state !== "idle"}
             formatMoney={(amount) => formatMoney(amount, currencyCode)}
-            finalPrice={(price) => calculateFinalPrice(price, editor.draft)}
           />
         </aside>
       </div>
+      <SavedPricingRules rules={editor.rules} currencyCode={currencyCode} />
       {/* Picker dùng chung cho products, collections và tags; không dùng Shopify Resource Picker. */}
       <SelectionPickerModal
         kind={selection.picker}

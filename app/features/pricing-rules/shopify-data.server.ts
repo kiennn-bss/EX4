@@ -1,20 +1,45 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { apiVersion, authenticate } from "../../shopify.server";
-import type { Product } from "./types";
+import { authenticate } from "../../shopify.server";
 
-type RestProduct = {
-  id: number | string;
+type AdminApi = Awaited<ReturnType<typeof authenticate.admin>>["admin"];
+
+type ProductNode = {
+  id: string;
   title: string;
-  tags: string;
-  image?: { src?: string | null } | null;
-  variants: Array<{ price: string }>;
+  tags: string[];
+  featuredImage: { url: string } | null;
+  priceRangeV2: { minVariantPrice: { amount: string } };
 };
 
-type ProductCollectionResult = {
+type ProductQueryResult = {
+  data?: {
+    products?: {
+      nodes: ProductNode[];
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    };
+  };
+  errors?: Array<{ message: string }>;
+};
+
+type CollectionQueryResult = {
+  data?: {
+    collections?: {
+      nodes: Array<{
+        id: string;
+        title: string;
+        image: { url: string } | null;
+      }>;
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    };
+  };
+  errors?: Array<{ message: string }>;
+};
+
+type CollectionProductsQueryResult = {
   data?: {
     collection?: {
       products: {
-        nodes: Array<{ id: string }>;
+        nodes: ProductNode[];
         pageInfo: { hasNextPage: boolean; endCursor: string | null };
       };
     } | null;
@@ -22,90 +47,81 @@ type ProductCollectionResult = {
   errors?: Array<{ message: string }>;
 };
 
-// Load product details through REST and collection metadata through GraphQL.
-export async function loadPricingRuleData({ request }: LoaderFunctionArgs) {
-  const { admin, session } = await authenticate.admin(request);
-  if (!session.accessToken) {
-    throw new Response("Shop access token is unavailable.", { status: 401 });
+function mapProduct(product: ProductNode) {
+  const price = Number(product.priceRangeV2.minVariantPrice.amount);
+  if (!Number.isFinite(price)) {
+    throw new Error(`Shopify returned an invalid price for ${product.id}.`);
   }
-
-  const headers = {
-    "X-Shopify-Access-Token": session.accessToken,
-    Accept: "application/json",
+  return {
+    id: product.id,
+    title: product.title,
+    imageUrl: product.featuredImage?.url ?? null,
+    tags: product.tags,
+    price,
   };
-  const products: Product[] = [];
-  let nextUrl: URL | null = new URL(
-    `https://${session.shop}/admin/api/${apiVersion}/products.json`,
-  );
-  nextUrl.searchParams.set("limit", "250");
-  nextUrl.searchParams.set("fields", "id,title,tags,image,variants");
+}
 
-  while (nextUrl) {
-    const response: Response = await fetch(nextUrl, { headers });
-    if (!response.ok) {
-      throw new Response(
-        `Shopify REST product request failed (${response.status}).`,
-        { status: response.status },
-      );
-    }
-
-    const result = (await response.json()) as { products: RestProduct[] };
-    products.push(
-      ...result.products.map((product) => {
-        const prices = product.variants
-          .map((variant) => Number(variant.price))
-          .filter(Number.isFinite);
-        const id = String(product.id);
-
-        return {
-          id: `gid://shopify/Product/${id}`,
-          title: product.title,
-          imageUrl: product.image?.src ?? null,
-          tags: product.tags
-            .split(",")
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-          price: prices.length ? Math.min(...prices) : 0,
-        };
-      }),
+async function loadProducts(admin: AdminApi) {
+  const products = [];
+  let productCursor: string | null = null;
+  let hasMoreProducts = true;
+  while (hasMoreProducts) {
+    const response = await admin.graphql(
+      `#graphql
+        query PricingRuleProducts($cursor: String) {
+          products(first: 250, after: $cursor) {
+            nodes {
+              id
+              title
+              tags
+              featuredImage {
+                url
+              }
+              priceRangeV2 {
+                minVariantPrice {
+                  amount
+                }
+              }
+            }
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
+          }
+        }`,
+      { variables: { cursor: productCursor } },
     );
-
-    const linkHeader: string | null = response.headers.get("Link");
-    const nextLink: string | undefined = linkHeader?.match(
-      /<([^>]+)>;\s*rel="next"/,
-    )?.[1];
-    if (!nextLink) {
-      nextUrl = null;
-      continue;
-    }
-
-    const parsedNextUrl: URL = new URL(nextLink);
-    if (
-      parsedNextUrl.hostname !== session.shop ||
-      parsedNextUrl.pathname !== `/admin/api/${apiVersion}/products.json`
-    ) {
+    const result = (await response.json()) as ProductQueryResult;
+    if (result.errors?.length || !result.data) {
       throw new Error(
-        "Shopify REST returned an invalid product pagination link.",
+        result.errors?.map(({ message }) => message).join("; ") ??
+          "Shopify GraphQL did not return product data.",
       );
     }
-    nextUrl = parsedNextUrl;
+    const page = result.data.products;
+    if (!page) {
+      throw new Error("Shopify GraphQL did not return products.");
+    }
+
+    products.push(...page.nodes.map(mapProduct));
+    hasMoreProducts = page.pageInfo.hasNextPage;
+    productCursor = page.pageInfo.endCursor;
+    if (hasMoreProducts && !productCursor) {
+      throw new Error("Shopify GraphQL returned an invalid product cursor.");
+    }
   }
 
-  const collections: Array<{
-    id: string;
-    title: string;
-    image?: { url: string } | null;
-  }> = [];
+  return products;
+}
+
+async function loadCollections(admin: AdminApi) {
+  const collections = [];
   let collectionCursor: string | null = null;
   let hasMoreCollections = true;
-  let currencyCode = "USD";
   while (hasMoreCollections) {
-    const collectionsResponse = await admin.graphql(
+    const response = await admin.graphql(
       `#graphql
         query PricingRuleCollections($cursor: String) {
-          shop {
-            currencyCode
-          }
           collections(first: 250, after: $cursor) {
             nodes {
               id
@@ -122,29 +138,15 @@ export async function loadPricingRuleData({ request }: LoaderFunctionArgs) {
         }`,
       { variables: { cursor: collectionCursor } },
     );
-    const collectionsResult = (await collectionsResponse.json()) as {
-      data?: {
-        shop?: { currencyCode: string };
-        collections?: {
-          nodes: Array<{
-            id: string;
-            title: string;
-            image?: { url: string } | null;
-          }>;
-          pageInfo: { hasNextPage: boolean; endCursor: string | null };
-        };
-      };
-      errors?: Array<{ message: string }>;
-    };
-    if (collectionsResult.errors?.length || !collectionsResult.data) {
+    const result = (await response.json()) as CollectionQueryResult;
+    if (result.errors?.length || !result.data) {
       throw new Error(
-        collectionsResult.errors?.map(({ message }) => message).join("; ") ??
-          "Shopify GraphQL did not return collection data.",
+        result.errors?.map(({ message }) => message).join("; ") ??
+          "Shopify GraphQL did not return collections.",
       );
     }
 
-    currencyCode = collectionsResult.data.shop?.currencyCode ?? currencyCode;
-    const page = collectionsResult.data.collections;
+    const page = result.data.collections;
     if (!page) {
       throw new Error("Shopify GraphQL did not return collections.");
     }
@@ -156,25 +158,72 @@ export async function loadPricingRuleData({ request }: LoaderFunctionArgs) {
     }
   }
 
+  return collections.map(({ id, title, image }) => ({
+    id,
+    title,
+    imageUrl: image?.url ?? null,
+  }));
+}
+
+export async function loadPricingRuleData({ request }: LoaderFunctionArgs) {
+  const { admin, session } = await authenticate.admin(request);
+  const response = await admin.graphql(
+    `#graphql
+      query PricingRuleShopCurrency {
+        shop {
+          currencyCode
+        }
+      }`,
+  );
+  const result = (await response.json()) as {
+    data?: { shop?: { currencyCode: string } };
+    errors?: Array<{ message: string }>;
+  };
+  if (result.errors?.length || !result.data?.shop) {
+    throw new Error(
+      result.errors?.map(({ message }) => message).join("; ") ??
+        "Shopify GraphQL did not return shop currency.",
+    );
+  }
+
   return {
     shop: session.shop,
-    currencyCode,
-    products,
-    collections: collections.map(({ id, title, image }) => ({
-      id,
-      title,
-      imageUrl: image?.url ?? null,
-    })),
+    currencyCode: result.data.shop.currencyCode,
   };
 }
 
-// Fetch collection product IDs only for collections selected in the editor.
 export async function loadCollectionProductsAction({
   request,
 }: ActionFunctionArgs) {
   const { admin } = await authenticate.admin(request);
   const formData = await request.formData();
-  if (formData.get("intent") !== "collection-products") {
+  const intent = formData.get("intent");
+
+  if (intent === "apply-to-scope") {
+    const applyTo = formData.get("applyTo");
+    if (
+      applyTo !== "all" &&
+      applyTo !== "products" &&
+      applyTo !== "collections" &&
+      applyTo !== "tags"
+    ) {
+      throw new Response("Invalid product scope.", { status: 400 });
+    }
+
+    return applyTo === "collections"
+      ? {
+          intent,
+          applyTo,
+          collections: await loadCollections(admin),
+        }
+      : {
+          intent,
+          applyTo,
+          products: await loadProducts(admin),
+        };
+  }
+
+  if (intent !== "collection-products") {
     throw new Response("Unsupported action.", { status: 400 });
   }
 
@@ -198,9 +247,10 @@ export async function loadCollectionProductsAction({
   }
 
   const productsByCollection: Record<string, string[]> = {};
-  await Promise.all(
+  const collectionResults = await Promise.all(
     collectionIds.map(async (collectionId: string) => {
       const productIds: string[] = [];
+      const products: ReturnType<typeof mapProduct>[] = [];
       let productCursor: string | null = null;
       let hasMoreProducts = true;
       while (hasMoreProducts) {
@@ -211,6 +261,16 @@ export async function loadCollectionProductsAction({
                 products(first: 250, after: $cursor) {
                   nodes {
                     id
+                    title
+                    tags
+                    featuredImage {
+                      url
+                    }
+                    priceRangeV2 {
+                      minVariantPrice {
+                        amount
+                      }
+                    }
                   }
                   pageInfo {
                     hasNextPage
@@ -221,7 +281,7 @@ export async function loadCollectionProductsAction({
             }`,
           { variables: { collectionId, cursor: productCursor } },
         );
-        const result = (await response.json()) as ProductCollectionResult;
+        const result = (await response.json()) as CollectionProductsQueryResult;
         if (result.errors?.length || !result.data) {
           throw new Error(
             result.errors?.map(({ message }) => message).join("; ") ??
@@ -230,9 +290,10 @@ export async function loadCollectionProductsAction({
         }
         const page = result.data.collection?.products;
         if (!page) {
-          productsByCollection[collectionId] = [];
-          return;
+          return { collectionId, productIds, products };
         }
+        const mappedProducts = page.nodes.map(mapProduct);
+        products.push(...mappedProducts);
         productIds.push(...page.nodes.map(({ id }) => id));
         hasMoreProducts = page.pageInfo.hasNextPage;
         productCursor = page.pageInfo.endCursor;
@@ -242,9 +303,25 @@ export async function loadCollectionProductsAction({
           );
         }
       }
-      productsByCollection[collectionId] = productIds;
+      return { collectionId, productIds, products };
     }),
   );
 
-  return { productsByCollection };
+  for (const result of collectionResults) {
+    productsByCollection[result.collectionId] = result.productIds;
+  }
+  const uniqueProducts = Array.from(
+    new Map(
+      collectionResults
+        .flatMap((result) => result.products)
+        .map((product) => [product.id, product]),
+    ).values(),
+  );
+  return {
+    intent,
+    applyTo: "collections" as const,
+    collectionIds,
+    products: uniqueProducts,
+    productsByCollection,
+  };
 }

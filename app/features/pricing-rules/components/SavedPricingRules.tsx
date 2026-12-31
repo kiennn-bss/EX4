@@ -1,12 +1,37 @@
+import { formatMoney } from "../rule-utils";
 import type { PricingRule } from "../types";
 
 type Props = {
   rules: PricingRule[];
-  onSelect: (rule: PricingRule) => void;
-  onDelete: (ruleId: string) => void;
+  currencyCode: string;
 };
 
-export function SavedPricingRules({ rules, onSelect, onDelete }: Props) {
+function getApplyToLabel(rule: PricingRule) {
+  switch (rule.applyTo) {
+    case "all":
+      return "All products";
+    case "products":
+      return `Specific products (${rule.productIds.length})`;
+    case "collections":
+      return `Collections (${rule.collectionIds.length})`;
+    case "tags":
+      return `Tags (${rule.tags.length})`;
+    case null:
+      return "Not selected";
+  }
+}
+
+function getPriceLabel(rule: PricingRule, currencyCode: string) {
+  if (rule.priceMode === null || rule.amount === null) return "Not set";
+
+  if (rule.priceMode === "percentage") return `${rule.amount}% discount`;
+  if (rule.priceMode === "amount") {
+    return `${formatMoney(rule.amount, currencyCode)} discount`;
+  }
+  return `Fixed at ${formatMoney(rule.amount, currencyCode)}`;
+}
+
+export function SavedPricingRules({ rules, currencyCode }: Props) {
   if (!rules.length) return null;
 
   return (
@@ -14,30 +39,20 @@ export function SavedPricingRules({ rules, onSelect, onDelete }: Props) {
       <s-table variant="auto">
         <s-table-header-row>
           <s-table-header listSlot="primary">Name</s-table-header>
-          <s-table-header listSlot="secondary">Priority</s-table-header>
+          <s-table-header listSlot="secondary">Applies to</s-table-header>
+          <s-table-header listSlot="inline">Pricing</s-table-header>
+          <s-table-header listSlot="inline">Priority</s-table-header>
           <s-table-header listSlot="inline">Status</s-table-header>
-          <s-table-header listSlot="inline">Actions</s-table-header>
         </s-table-header-row>
         <s-table-body>
           {rules.map((rule) => (
             <s-table-row key={rule.id}>
-              <s-table-cell>
-                <s-button variant="tertiary" onClick={() => onSelect(rule)}>
-                  {rule.name}
-                </s-button>
-              </s-table-cell>
+              <s-table-cell>{rule.name}</s-table-cell>
+              <s-table-cell>{getApplyToLabel(rule)}</s-table-cell>
+              <s-table-cell>{getPriceLabel(rule, currencyCode)}</s-table-cell>
               <s-table-cell>{rule.priority}</s-table-cell>
               <s-table-cell>
                 {rule.enabled ? "Enabled" : "Disabled"}
-              </s-table-cell>
-              <s-table-cell>
-                <s-button
-                  variant="tertiary"
-                  tone="critical"
-                  onClick={() => onDelete(rule.id)}
-                >
-                  Delete
-                </s-button>
               </s-table-cell>
             </s-table-row>
           ))}

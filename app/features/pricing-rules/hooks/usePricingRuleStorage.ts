@@ -48,12 +48,8 @@ export function usePricingRuleStorage(shop: string) {
       setFormError("Priority must be a whole number between 0 and 99.");
       return;
     }
-    if (!Number.isFinite(draft.amount) || draft.amount < 0) {
-      setFormError("Enter a valid amount greater than or equal to 0.");
-      return;
-    }
-    if (draft.priceMode === "percentage" && draft.amount > 100) {
-      setFormError("Percentage must be between 0 and 100.");
+    if (draft.applyTo === null) {
+      setFormError("Select where this pricing rule applies.");
       return;
     }
     if (
@@ -64,8 +60,33 @@ export function usePricingRuleStorage(shop: string) {
       setFormError("Select at least one product, collection, or tag.");
       return;
     }
-
-    const updatedRule = { ...draft, id: draft.id || crypto.randomUUID() };
+    if (draft.priceMode === null) {
+      setFormError("Select a pricing method.");
+      return;
+    }
+    if (
+      draft.amount === null ||
+      !Number.isFinite(draft.amount) ||
+      draft.amount < 0
+    ) {
+      const amountLabel =
+        draft.priceMode === "fixed"
+          ? "fixed product price"
+          : draft.priceMode === "amount"
+            ? "discount amount"
+            : "discount percentage";
+      setFormError(`Enter a ${amountLabel} greater than or equal to 0.`);
+      return;
+    }
+    if (draft.priceMode === "percentage" && draft.amount > 100) {
+      setFormError("Discount percentage must be between 0 and 100.");
+      return;
+    }
+    const updatedRule = {
+      ...draft,
+      amount: draft.amount,
+      id: draft.id || crypto.randomUUID(),
+    };
     const updatedRules = [
       updatedRule,
       ...rules.filter((rule) => rule.id !== updatedRule.id),
@@ -74,31 +95,11 @@ export function usePricingRuleStorage(shop: string) {
       window.localStorage.setItem(storageKey, JSON.stringify(updatedRules));
       setRules(updatedRules);
       setDraft(emptyDraft());
-      setFormSuccess("Pricing rule saved.");
+      setFormSuccess("Pricing rule saved successfully.");
     } catch (error) {
       console.error("Could not save pricing rules to local storage.", error);
       setFormError("Could not save this rule in your browser.");
     }
-  }
-
-  function deleteRule(ruleId: string) {
-    setFormSuccess("");
-    const updatedRules = rules.filter((rule) => rule.id !== ruleId);
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(updatedRules));
-      setRules(updatedRules);
-      if (draft.id === ruleId) setDraft(emptyDraft());
-      setFormError("");
-    } catch (error) {
-      console.error("Could not update pricing rules in local storage.", error);
-      setFormError("Could not delete this rule from your browser.");
-    }
-  }
-
-  function selectRule(rule: PricingRule) {
-    setFormSuccess("");
-    setDraft({ ...rule });
-    setFormError("");
   }
 
   return {
@@ -109,7 +110,5 @@ export function usePricingRuleStorage(shop: string) {
     formSuccess,
     updateDraft,
     saveRule,
-    deleteRule,
-    selectRule,
   };
 }

@@ -7,12 +7,12 @@ export const emptyDraft = (): PricingRule => ({
   name: "",
   priority: 0,
   enabled: true,
-  applyTo: "all",
+  applyTo: null,
   productIds: [],
   collectionIds: [],
   tags: [],
-  priceMode: "fixed",
-  amount: 0,
+  priceMode: null,
+  amount: null,
 });
 
 export function getStorageKey(shop: string) {
@@ -29,6 +29,10 @@ export function getMatchingProducts(
   productsByCollection: Record<string, string[]> | undefined,
 ) {
   switch (rule.applyTo) {
+    case null:
+      return [];
+    case "all":
+      return products;
     case "products":
       return products.filter((product) => rule.productIds.includes(product.id));
     case "collections": {
@@ -43,15 +47,26 @@ export function getMatchingProducts(
       return products.filter((product) =>
         product.tags.some((tag) => rule.tags.includes(tag)),
       );
-    default:
-      return products;
   }
 }
 
-export function calculateFinalPrice(price: number, rule: PricingRule) {
-  if (rule.priceMode === "fixed") return rule.amount;
-  if (rule.priceMode === "amount") return Math.max(0, price - rule.amount);
-  return Math.max(0, price * (1 - rule.amount / 100));
+export function getPreviewPrice(originalPrice: number, rule: PricingRule) {
+  if (
+    rule.amount === null ||
+    rule.priceMode === null ||
+    !Number.isFinite(rule.amount)
+  ) {
+    return originalPrice;
+  }
+
+  switch (rule.priceMode) {
+    case "fixed":
+      return rule.amount;
+    case "amount":
+      return Math.max(0, originalPrice - rule.amount);
+    case "percentage":
+      return Math.max(0, originalPrice * (1 - rule.amount / 100));
+  }
 }
 
 export function formatMoney(amount: number, currencyCode: string) {
